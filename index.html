@@ -26,10 +26,9 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:va
 <div class="stitch"></div>
 <main>
 <h1>Какво да сготвим за Нова година?</h1>
-<p>Изберете си място, напишете името си и гласувайте за всяко ястие. Пропуснете тези, за които ви е все едно.</p>
-<div class="row" id="people"></div>
-<input id="name" maxlength="20" placeholder="Вашето име" aria-label="Вашето име" hidden>
-<p id="status" role="status">Гласовете се зареждат…</p>
+<p>Напишете името си и гласувайте.</p>
+<input id="name" maxlength="20" placeholder="Вашето име" aria-label="Вашето име">
+<p id="status" role="status"></p>
 <div class="row"><button id="tabVote" aria-pressed="true">Гласуване</button><button id="tabRes" aria-pressed="false">Резултати</button></div>
 <div id="list"></div>
 </main>
@@ -43,40 +42,45 @@ const MENU={
 "Гарнитури":["Rosemary and garlic potatoes|Картофи с розмарин|ok","Stewed sauerkraut with paprika|Задушено кисело зеле|ok"],
 "Десерти":["Walnut baklava, made with oil|Баклава|ok","Tikvenik pumpkin pastry|Тиквеник|ok","Baked pumpkin with walnuts|Печена тиква|ok","Creamy rice pudding|Мляко с ориз|dairy"]};
 
-const SEATS=["p1","p2","p3","p4"],OPTS=[["2","Да"],["1","Може би"],["0","Не"]];
-let data={},me=null,view="vote",ready=false,busy={},dirty={};
+const OPTS=[["2","Да"],["1","Може би"],["0","Не"]];
+let data={},view="vote",last="",busy={},dirty={},ready=false;
 const $=id=>document.getElementById(id);
-const nameOf=s=>(data[s]&&data[s].name)||"Гост "+(SEATS.indexOf(s)+1);
+const say=t=>$("status").textContent=t;
+const myName=()=>$("name").value.trim();
+const myKey=()=>{const n=myName().toLowerCase();if(!n)return"";return Object.keys(data).find(k=>(data[k].name||"").toLowerCase()===n)||n.replace(/[.#$\[\]\/]/g,"_")};
 function el(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.appendChild(e);return e}
-function btn(text,on,disabled,fn,parent){const b=el("button",text,parent);b.setAttribute("aria-pressed",on);b.disabled=disabled;b.onclick=fn;return b}
-async function save(s){
-  if(busy[s]){dirty[s]=true;return}
-  busy[s]=true;
-  try{do{dirty[s]=false;const r=await fetch(URL_DB+"/votes/"+s+".json",{method:"PUT",body:JSON.stringify(data[s])});if(!r.ok)throw 0;$("status").textContent=""}while(dirty[s])}
-  catch(e){$("status").textContent="Гласът не се записа. Проверете интернета и гласувайте пак."}
-  busy[s]=false;
+function btn(text,on,fn,parent){const b=el("button",text,parent);b.setAttribute("aria-pressed",on);b.onclick=fn}
+async function save(k){
+  if(busy[k]){dirty[k]=true;return}
+  busy[k]=true;
+  try{do{dirty[k]=false;const r=await fetch(URL_DB+"/votes/"+encodeURIComponent(k)+".json",{method:"PUT",body:JSON.stringify(data[k])});if(!r.ok)throw 0;say("")}while(dirty[k])}
+  catch(e){say("Гласът не се записа. Гласувайте пак.")}
+  busy[k]=false;
 }
-function change(fn){const d=data[me]||{name:"",votes:{}};data[me]={name:d.name||"",votes:{...d.votes}};fn(data[me]);render();save(me)}
+function vote(dish,v){
+  const k=myKey();
+  if(!k){say("Първо напишете името си.");$("name").focus();$("name").scrollIntoView({block:"center"});return}
+  if(!ready){say("Изчакайте малко и опитайте пак.");return}
+  const votes={...(data[k]&&data[k].votes)};
+  if(votes[dish]===v)delete votes[dish];else votes[dish]=v;
+  data[k]={name:(data[k]&&data[k].name)||myName(),votes};
+  say("");render();save(k);
+}
 function render(){
-  const people=$("people");people.textContent="";
-  SEATS.forEach(s=>btn(nameOf(s),s===me,false,()=>{me=s;$("name").hidden=false;$("name").value=(data[s]&&data[s].name)||"";render()},people));
-  $("name").disabled=!ready;
   $("tabVote").setAttribute("aria-pressed",view==="vote");$("tabRes").setAttribute("aria-pressed",view==="res");
-  const list=$("list");list.textContent="";
+  const list=$("list"),k=myKey();list.textContent="";
   for(const [group,items] of Object.entries(MENU)){
     el("h2",group,list);
-    const rows=items.map(x=>{const [n,bg,t]=x.split("|");const who={2:[],1:[],0:[]};
-      SEATS.forEach(s=>{const v=data[s]&&data[s].votes&&data[s].votes[n];if(who[v])who[v].push(nameOf(s))});
-      return{n,bg,t,who,score:who[2].length*2+who[1].length-who[0].length*2}});
+    const rows=items.map(x=>{const [n,bg]=x.split("|");const who={2:[],1:[],0:[]};
+      Object.values(data).forEach(p=>{const v=p.votes&&p.votes[n];if(who[v])who[v].push(p.name)});
+      return{n,bg,who,score:who[2].length*2+who[1].length-who[0].length*2}});
     if(view==="res")rows.sort((a,b)=>b.score-a.score);
     rows.forEach(r=>{
       const d=el("div","",list);d.className="dish";el("b",r.bg,d);
       if(view==="vote"){
         const row=el("div","",d);row.className="row";
-        const mine=me&&data[me]&&data[me].votes&&data[me].votes[r.n];
-        OPTS.forEach(([v,label])=>btn(label,mine===v,false,()=>{
-          if(!me||!ready){if(ready)$("status").textContent="Първо изберете своето място (Гост 1–4) и след това гласувайте.";$("people").scrollIntoView({block:"center"});return}
-          change(p=>{if(p.votes[r.n]===v)delete p.votes[r.n];else p.votes[r.n]=v})},row));
+        const mine=k&&data[k]&&data[k].votes&&data[k].votes[r.n];
+        OPTS.forEach(([v,label])=>btn(label,mine===v,()=>vote(r.n,v),row));
       }else{
         const t=OPTS.filter(([v])=>r.who[v].length).map(([v,l])=>l+": "+r.who[v].join(", "));
         el("p",t.join(". ")||"Още няма гласове",d);
@@ -84,22 +88,22 @@ function render(){
     });
   }
 }
-$("tabVote").onclick=()=>{view="vote";render()};
-$("tabRes").onclick=()=>{view="res";render()};
-$("name").onchange=e=>{if(me&&ready)change(p=>p.name=e.target.value.trim())};
-render();
 async function load(){
   try{
     const r=await fetch(URL_DB+"/votes.json",{cache:"no-store"});if(!r.ok)throw 0;
     const next=await r.json()||{};
-    SEATS.forEach(x=>{if(busy[x])next[x]=data[x]});
-    const changed=!ready||JSON.stringify(next)!==JSON.stringify(data);
-    data=next;
-    if(!ready)$("status").textContent="Готово. Изберете си място, за да гласувате.";
-    ready=true;if(changed)render();
-  }catch(e){$("status").textContent="Няма връзка с базата. Проверете адреса и правилата."}
+    Object.keys(busy).forEach(k=>{if(busy[k])next[k]=data[k]});
+    const text=JSON.stringify(next);
+    data=next;ready=true;
+    if(text!==last){last=text;render()}
+  }catch(e){say("Няма връзка. Проверете интернета.")}
   setTimeout(load,4000);
 }
+try{$("name").value=localStorage.getItem("name")||""}catch(e){}
+$("name").oninput=()=>{try{localStorage.setItem("name",myName())}catch(e){}say("");render()};
+$("tabVote").onclick=()=>{view="vote";render()};
+$("tabRes").onclick=()=>{view="res";render()};
+render();
 load();
 </script>
 </body></html>
