@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="bg"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Гласуване за новогодишното меню</title>
+<meta name="claude:search" content="Обща анкета на български за новогодишната вечеря. Четирима души гласуват с да, може би или не за всяко ястие и виждат класиране. Бяло-червена страница с шевичен кант.">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fbfcfc;--ink:#1d1a1b;--soft:#66595b;--red:#a8172b;--on:#fff;--line:#ddd3d4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#191516;--ink:#f3eded;--soft:#b9abad;--red:#f0616f;--on:#1d1a1b;--line:#43393b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#191516;--ink:#f3eded;--soft:#b9abad;--red:#f0616f;--on:#1d1a1b;--line:#43393b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Alegreya Sans",system-ui,sans-serif}
+.stitch{height:16px;background:conic-gradient(var(--red) 25%,transparent 0 50%,var(--red) 0 75%,transparent 0) 0 0/16px 16px}
+main{max-width:640px;margin:auto;padding:20px 16px 48px}
+h1,h2{font-family:Alegreya,Georgia,serif;margin:0;line-height:1.15}
+h1{font-size:2.1rem;color:var(--red)}h2{font-size:1.4rem;margin-top:30px}
+p{margin:8px 0}small{color:var(--soft);font-size:.9rem}
+button,input{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:var(--on);font-weight:700}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.dish{border-bottom:1px solid var(--line);padding:12px 0}
+.dish b{display:block}.dish .row button{flex:1}
+#status{color:var(--red);font-weight:700}
+</style></head><body>
+<div class="stitch"></div>
+<main>
+<h1>Какво да сготвим за Нова година?</h1>
+<p>Изберете си място, напишете името си и гласувайте за всяко ястие. Пропуснете тези, за които ви е все едно.</p>
+<div class="row" id="people"></div>
+<input id="name" maxlength="20" placeholder="Вашето име" aria-label="Вашето име" hidden>
+<p id="status" role="status">Гласовете се зареждат…</p>
+<div class="row"><button id="tabVote" aria-pressed="true">Гласуване</button><button id="tabRes" aria-pressed="false">Резултати</button></div>
+<div id="list"></div>
+</main>
+<script>
+// Сложете тук адреса на вашата Firebase база, без / накрая
+const URL_DB="https://nova-godina-menu-default-rtdb.europe-west1.firebasedatabase.app";
+const MENU={
+"Студени мезета и салати":["Russian salad, no ham|Руска салата|ok","Kyopolou|Кьопоолу|ok","Lyutenitsa|Лютеница|ok","Pickled vegetables|Туршия|ok","Deviled eggs|Пълнени яйца|ok","Marinated mushrooms|Мариновани гъби|ok","Shopska salad|Шопска салата|dairy","Snezhanka yogurt salad|Снежанка|dairy"],
+"Топли предястия":["Spinach banitsa with luck charms|Баница със спанак|ok","Dried peppers with beans|Сушени чушки с боб|ok","Rice sarmi, no meat|Постни сарми|ok","Fried breaded kashkaval|Кашкавал пане|dairy"],
+"Основни ястия":["Stuffed carp with walnuts|Пълнен шаран|fish","Baked trout|Печена пъстърва|fish","Stuffed mushrooms, no cheese|Пълнени гъби|ok","Slow-roasted pork neck|Свински врат|meat","Kapama|Капама|meat","Roast pork knuckle|Свински джолан|meat","Roast lamb|Агнешко печено|meat"],
+"Гарнитури":["Rosemary and garlic potatoes|Картофи с розмарин|ok","Stewed sauerkraut with paprika|Задушено кисело зеле|ok"],
+"Десерти":["Walnut baklava, made with oil|Баклава|ok","Tikvenik pumpkin pastry|Тиквеник|ok","Baked pumpkin with walnuts|Печена тиква|ok","Creamy rice pudding|Мляко с ориз|dairy"]};
+
+const SEATS=["p1","p2","p3","p4"],OPTS=[["2","Да"],["1","Може би"],["0","Не"]];
+let data={},me=null,view="vote",ready=false,busy={},dirty={};
+const $=id=>document.getElementById(id);
+const nameOf=s=>(data[s]&&data[s].name)||"Гост "+(SEATS.indexOf(s)+1);
+function el(tag,text,parent){const e=document.createElement(tag);if(text)e.textContent=text;parent.appendChild(e);return e}
+function btn(text,on,disabled,fn,parent){const b=el("button",text,parent);b.setAttribute("aria-pressed",on);b.disabled=disabled;b.onclick=fn;return b}
+async function save(s){
+  if(busy[s]){dirty[s]=true;return}
+  busy[s]=true;
+  try{do{dirty[s]=false;const r=await fetch(URL_DB+"/votes/"+s+".json",{method:"PUT",body:JSON.stringify(data[s])});if(!r.ok)throw 0;$("status").textContent="Гласът е записан."}while(dirty[s])}
+  catch(e){$("status").textContent="Гласът не се записа. Проверете интернета и гласувайте пак."}
+  busy[s]=false;
+}
+function change(fn){const d=data[me]||{name:"",votes:{}};data[me]={name:d.name||"",votes:{...d.votes}};fn(data[me]);render();save(me)}
+function render(){
+  const people=$("people");people.textContent="";
+  SEATS.forEach(s=>btn(nameOf(s),s===me,false,()=>{me=s;$("name").hidden=false;$("name").value=(data[s]&&data[s].name)||"";render()},people));
+  $("name").disabled=!ready;
+  $("tabVote").setAttribute("aria-pressed",view==="vote");$("tabRes").setAttribute("aria-pressed",view==="res");
+  const list=$("list");list.textContent="";
+  for(const [group,items] of Object.entries(MENU)){
+    el("h2",group,list);
+    const rows=items.map(x=>{const [n,bg,t]=x.split("|");const who={2:[],1:[],0:[]};
+      SEATS.forEach(s=>{const v=data[s]&&data[s].votes&&data[s].votes[n];if(who[v])who[v].push(nameOf(s))});
+      return{n,bg,t,who,score:who[2].length*2+who[1].length-who[0].length*2}});
+    if(view==="res")rows.sort((a,b)=>b.score-a.score);
+    rows.forEach(r=>{
+      const d=el("div","",list);d.className="dish";el("b",r.bg,d);
+      if(view==="vote"){
+        const row=el("div","",d);row.className="row";
+        const mine=me&&data[me]&&data[me].votes&&data[me].votes[r.n];
+        OPTS.forEach(([v,label])=>btn(label,mine===v,false,()=>{
+          if(!me||!ready){if(ready)$("status").textContent="Първо изберете своето място (Гост 1–4) и след това гласувайте.";$("people").scrollIntoView({block:"center"});return}
+          change(p=>{if(p.votes[r.n]===v)delete p.votes[r.n];else p.votes[r.n]=v})},row));
+      }else{
+        const t=OPTS.filter(([v])=>r.who[v].length).map(([v,l])=>l+": "+r.who[v].join(", "));
+        el("p",t.join(". ")||"Още няма гласове",d);
+      }
+    });
+  }
+}
+$("tabVote").onclick=()=>{view="vote";render()};
+$("tabRes").onclick=()=>{view="res";render()};
+$("name").onchange=e=>{if(me&&ready)change(p=>p.name=e.target.value.trim())};
+render();
+async function load(){
+  try{
+    const r=await fetch(URL_DB+"/votes.json",{cache:"no-store"});if(!r.ok)throw 0;
+    const next=await r.json()||{};
+    SEATS.forEach(x=>{if(busy[x])next[x]=data[x]});
+    const changed=!ready||JSON.stringify(next)!==JSON.stringify(data);
+    data=next;
+    if(!ready)$("status").textContent="Готово. Изберете си място, за да гласувате.";
+    ready=true;if(changed)render();
+  }catch(e){$("status").textContent="Няма връзка с базата. Проверете адреса и правилата."}
+  setTimeout(load,4000);
+}
+load();
+</script>
+</body></html>
