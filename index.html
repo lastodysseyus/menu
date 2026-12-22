@@ -2,7 +2,6 @@
 <html lang="bg"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Гласуване за новогодишното меню</title>
-<meta name="claude:search" content="Обща анкета на български за новогодишната вечеря. Четирима души гласуват с да, може би или не за всяко ястие и виждат класиране. Бяло-червена страница с шевичен кант.">
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700&family=Alegreya+Sans:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#fbfcfc;--ink:#1d1a1b;--soft:#66595b;--red:#a8172b;--on:#fff;--line:#ddd3d4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -53,7 +52,7 @@ function btn(text,on,disabled,fn,parent){const b=el("button",text,parent);b.setA
 async function save(s){
   if(busy[s]){dirty[s]=true;return}
   busy[s]=true;
-  try{do{dirty[s]=false;const r=await fetch(URL_DB+"/votes/"+s+".json",{method:"PUT",body:JSON.stringify(data[s])});if(!r.ok)throw 0;$("status").textContent="Гласът е записан."}while(dirty[s])}
+  try{do{dirty[s]=false;const r=await fetch(URL_DB+"/votes/"+s+".json",{method:"PUT",body:JSON.stringify(data[s])});if(!r.ok)throw 0;$("status").textContent=""}while(dirty[s])}
   catch(e){$("status").textContent="Гласът не се записа. Проверете интернета и гласувайте пак."}
   busy[s]=false;
 }
