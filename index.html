@@ -22,6 +22,11 @@ button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:va
 .dish{border-bottom:1px solid var(--line);padding:12px 0}
 .dish b{display:block}.dish .row button{flex:1}
 #status{color:var(--red);font-weight:700}
+.res{display:flex;justify-content:space-between;gap:12px}.res b{font-size:1.1rem}.res span{white-space:nowrap;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips i{font-style:normal;padding:3px 10px;border-radius:99px;color:#fff}
+.v2{background:#1e7a46}.v1{background:#9a6200}.v0{background:#6b6366}
+.none{color:var(--soft);margin-top:10px}
 </style></head><body>
 <div class="stitch"></div>
 <main>
@@ -69,23 +74,34 @@ function vote(dish,v){
 function render(){
   $("tabVote").setAttribute("aria-pressed",view==="vote");$("tabRes").setAttribute("aria-pressed",view==="res");
   const list=$("list"),k=myKey();list.textContent="";
+  if(view==="res"){
+    const names=Object.values(data).filter(p=>p.votes&&Object.keys(p.votes).length).map(p=>p.name);
+    el("p",names.length?"Гласували ("+names.length+"): "+names.join(", "):"Още никой не е гласувал.",list);
+    el("p","Зелено ✓ Да, жълто ? Може би, сиво ✕ Не",list).className="none";
+  }
   for(const [group,items] of Object.entries(MENU)){
     el("h2",group,list);
     const rows=items.map(x=>{const [n,bg]=x.split("|");const who={2:[],1:[],0:[]};
       Object.values(data).forEach(p=>{const v=p.votes&&p.votes[n];if(who[v])who[v].push(p.name)});
       return{n,bg,who,score:who[2].length*2+who[1].length-who[0].length*2}});
     if(view==="res")rows.sort((a,b)=>b.score-a.score);
+    const empty=[];
     rows.forEach(r=>{
-      const d=el("div","",list);d.className="dish";el("b",r.bg,d);
+      const total=r.who[2].length+r.who[1].length+r.who[0].length;
+      if(view==="res"&&!total){empty.push(r.bg);return}
+      const d=el("div","",list);d.className="dish";
       if(view==="vote"){
+        el("b",r.bg,d);
         const row=el("div","",d);row.className="row";
         const mine=k&&data[k]&&data[k].votes&&data[k].votes[r.n];
         OPTS.forEach(([v,label])=>btn(label,mine===v,()=>vote(r.n,v),row));
       }else{
-        const t=OPTS.filter(([v])=>r.who[v].length).map(([v,l])=>l+": "+r.who[v].join(", "));
-        el("p",t.join(". ")||"Още няма гласове",d);
+        const head=el("div","",d);head.className="res";el("b",r.bg,head);el("span","Да: "+r.who[2].length,head);
+        const chips=el("div","",d);chips.className="chips";
+        [["2","✓ "],["1","? "],["0","✕ "]].forEach(([v,mark])=>r.who[v].forEach(n=>{el("i",mark+n,chips).className="v"+v}));
       }
     });
+    if(empty.length)el("p","Без гласове: "+empty.join(", "),list).className="none";
   }
 }
 async function load(){
